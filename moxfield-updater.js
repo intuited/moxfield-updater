@@ -174,7 +174,7 @@ createArenaPasteDialog();
 null; /* return this just to ensure we don't rewrite the page */
 
 /* TODO
- *  - provide better way to paste in new decklist
+ *  x provide better way to paste in new decklist
  *  - always use quantity from Arena list (in case e.g. land counts change)
  *  - fix issue where you need to focus the textedit control or edit it directly to make the changes go through
  *  - encapsulate the code so we don't clobber global variables
