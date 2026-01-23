@@ -35,12 +35,12 @@ function createArenaPasteDialog() {
     console.log('arenaDecklist:', arenaDecklist);
     var arena = processArenaDecklist(arenaDecklist);
     console.log('arena deck:', arena);
-    var [unmatchedMoxfield, unmatchedArena, newDecklist] = processDecks(moxfield, arena);
-    console.log('[unmatchedMoxfield, unmatchedArena, newDecklist]:', [unmatchedMoxfield, unmatchedArena, newDecklist]);
+    var [unmatchedMoxfield, unmatchedArena, qChanged, newDecklist] = processDecks(moxfield, arena);
+    console.log('[unmatchedMoxfield, unmatchedArena, qChanged, newDecklist]:', [unmatchedMoxfield, unmatchedArena, qChanged, newDecklist]);
     /*
     */
     d.close();
-    displayDelta(unmatchedMoxfield, unmatchedArena);
+    displayDelta(unmatchedMoxfield, unmatchedArena, qChanged);
     rewriteTextarea(newDecklist);
     /*
     */
@@ -111,10 +111,11 @@ function processArenaDecklist(arenaDecklist) {
   return arena;
 }
 
-function processDecks(moxfield, arena) {
+function processDecks(moxDeck, arenaDeck) {
   /* Step 3: traverse Arena export, adding cards to the output list
    *  - if a card's name is also in the moxfield list,
-   *    - use the moxfield item data, including the tags, to generate the text line
+   *    - check the quantity in both lists: if it differs, note the change
+   *    - generate a text line with the Arena item data and then add any tags from the Moxfield data
    *    - delete that item from the moxfield list
    *  - if it's not,
    *    - generate its text line from the arena data
@@ -123,43 +124,54 @@ function processDecks(moxfield, arena) {
 
   var newDecklist = [];
   var unmatched = [];
+  var qChanged = [];
 
-  for (const card of arena) {
+  for (const arenaCard of arenaDeck) {
     let moxfieldIndex = null;
-    for (const i in moxfield) {
-      if (moxfield[i].name === card.name) {
+    for (const i in moxDeck) {
+      if (moxDeck[i].name === arenaCard.name) {
         moxfieldIndex = i;
       }
     }
     if (moxfieldIndex !== null) {
-      /* if the card name from the Arena list matches one in the Moxfield list,
-       * use the moxfield data (including tags) for the line in the new decklist
-       */
-      newDecklist.push(repMoxfield(moxfield[moxfieldIndex]));
+      /* if the card name from the Arena list matches one in the Moxfield list */
+      let moxCard = moxDeck[moxfieldIndex];
+      if (arenaCard.name === 'Mountain') {
+        console.log('Mountain: arenaCard, moxCard', arenaCard, moxCard);
+      }
+      /* note any change in quantity */
+      if (moxCard.quantity !== arenaCard.quantity) {
+        qChanged.push(`${moxCard.name}: ${moxCard.quantity} -> ${arenaCard.quantity}`);
+      }
+      /* add the card to `newDecklist` using the Arena data and the moxfield tags (if any) */
+      let cardString = repArena(arenaCard);
+      if (moxCard.tags !== '') {
+        cardString += ` ${moxCard.tags}`;
+      }
+      newDecklist.push(cardString);
       /* and delete the item from the moxfield list */
-      moxfield.splice(moxfieldIndex, 1);
+      moxDeck.splice(moxfieldIndex, 1);
     } else {
       /* otherwise, use the arena data */
-      newDecklist.push(repArena(card));
+      newDecklist.push(repArena(arenaCard));
       /* and add the card data to the `unmatched` list */
-      unmatched.push(card);
+      unmatched.push(arenaCard);
     }
   }
 
-  return [moxfield, unmatched, newDecklist];
+  return [moxDeck, unmatched, qChanged, newDecklist];
 }
 
-function displayDelta(moxfield, unmatched) {
+function displayDelta(moxfield, unmatched, qChanged) {
   /* Step 4: alert user of any failed matches
    *  - alert box or something, showing the `unmatched` list as well as the remaining items in the `moxfield` list
    */
-  if (unmatched.length > 0 || moxfield.length > 0) {
-    let moxfieldRemaining = moxfield.map(repMoxfield).join('\n');
-    let arenaUnmatched = unmatched.map(repArena).join('\n');
-    let msg = `Updated decklist merged.  Changes:\n\nNewly added from Arena list:\n${arenaUnmatched}\n\nDropped from Moxfield list:\n${moxfieldRemaining}`;
-    console.log(msg);
-    alert(msg);
-  }
+  let moxfieldRemaining = moxfield.map(repMoxfield).join('\n');
+  let arenaUnmatched = unmatched.map(repArena).join('\n');
+  qChanged = qChanged.join('\n');
+  let msg = `Updated decklist merged.  Changes:\n\nNewly added from Arena list:\n${arenaUnmatched}\n\nDropped from Moxfield list:\n${moxfieldRemaining}\n\nQuantity changes:\n${qChanged}`;
+  console.log(msg);
+  alert(msg);
 }
 
 function rewriteTextarea(newDecklist) {
@@ -175,12 +187,9 @@ null; /* return this just to ensure we don't rewrite the page */
 
 /* TODO
  *  x provide better way to paste in new decklist
- *  - always use quantity from Arena list (in case e.g. land counts change)
+ *  x always use quantity from Arena list (in case e.g. land counts change)
  *  - fix issue where you need to focus the textedit control or edit it directly to make the changes go through
  *  - encapsulate the code so we don't clobber global variables
  *  - get minify working without errors
- *  - see if JQuery UI is available and figure out how to use it to present a dialog for multiline clipboard paste input
- *  - figure out the workflow for pasting in the decklist under Chrome and modify the alert dialog accordingly
- *  - check for stuff after the mainboard and remove it
  *  - handle decks with sideboards if they don't already work
  */
